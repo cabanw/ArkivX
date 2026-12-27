@@ -48,7 +48,7 @@ class TestHistorialManipulado(BaseTemporal):
 
         resultado = core.deshacer()
         self.assertFalse(destino_malo.exists())
-        self.assertTrue(any("seguridad" in n for n in resultado["notas"]))
+        self.assertTrue(any("Skipped for safety" in n for n in resultado["notas"]))
         self.assertEqual(resultado["revertidos"], [])
 
     def test_origen_con_puntos_para_escapar_se_rechaza(self):
@@ -127,7 +127,7 @@ class TestHistorialManipulado(BaseTemporal):
         primero = core.deshacer()
         self.assertTrue(primero["completa"])
         segundo = core.deshacer()
-        self.assertEqual(segundo["mensaje"], "No hay sesiones por deshacer.")
+        self.assertEqual(segundo["mensaje"], "There are no sessions to undo.")
 
     def test_historial_legitimo_sigue_funcionando(self):
         origen = self._organizar_un_archivo()

@@ -1,3 +1,3 @@
-"""ArkivX — organizador local de archivos y limpiador de duplicados."""
+"""ArkivX — local file organizer and duplicate cleaner."""
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

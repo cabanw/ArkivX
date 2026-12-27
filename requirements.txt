@@ -1,9 +1,13 @@
-# ArkivX funciona sin dependencias: solo usa la biblioteca estándar.
+# ArkivX runs with no dependencies: it only uses the standard library.
 #
-# Opcional (recomendado en Windows): si send2trash está instalado, los
-# duplicados eliminados van a la Papelera de Reciclaje del sistema.
-# Sin él, van a la carpeta de cuarentena ~/.arkivx/cuarentena/ y el
-# botón Deshacer sí puede restaurarlos automáticamente.
+# Optional:
+#   sv-ttk      Windows 11 "Sun Valley" look (light/dark follows Windows).
+#               Included in the Microsoft Store (MSIX) build.
+#   send2trash  Removed duplicates go to the Windows Recycle Bin instead of
+#               the ArkivX quarantine (~/.arkivx/cuarentena/). Note: Undo
+#               cannot restore files from the Recycle Bin, so the Store
+#               build does NOT include it.
 #
-# Para instalarlo:  pip install send2trash
+# Install:  pip install sv-ttk send2trash
+# sv-ttk>=2.6
 # send2trash>=1.8
