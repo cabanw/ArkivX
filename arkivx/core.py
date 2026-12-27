@@ -875,6 +875,55 @@ def _registrar_si_hay(tipo, carpeta, movimientos, errores):
     return sesion
 
 
+def _ruta_segura_para_deshacer(sesion: dict, mov: dict):
+    """Valida un movimiento del historial antes de revertirlo (ROADMAP #24).
+
+    historial.json lo puede editar cualquier proceso con permisos del
+    usuario, así que Deshacer no confía en sus rutas. Devuelve None si el
+    movimiento es seguro, o el motivo por el que se rechaza:
+    - la carpeta de la sesión debe seguir siendo válida para ArkivX
+      (no sistema, no carpeta personal, no raíz de disco);
+    - el origen (adonde vuelve el archivo) debe estar dentro de esa carpeta;
+    - el archivo a mover debe estar dentro de esa carpeta (organizar) o
+      dentro de una cuarentena de ArkivX (duplicados), y no ser un enlace.
+    """
+    carpeta = sesion.get("carpeta")
+    if not carpeta:
+        return "la sesión no indica su carpeta"
+    try:
+        base = _validar_carpeta(carpeta)
+    except ValueError as exc:
+        return f"carpeta de la sesión no válida ({exc})"
+    base_norm = _normalizar(base)
+
+    origen = Path(mov.get("origen", ""))
+    if not origen.is_absolute():
+        return "ruta de origen no absoluta"
+    if not _dentro_de(_normalizar(origen), base_norm):
+        return "el origen está fuera de la carpeta de la sesión"
+    padre = origen.parent
+    while not padre.exists() and padre != padre.parent:
+        padre = padre.parent
+    if not _dentro_de(_normalizar(_resolver(padre)), base_norm):
+        return "el origen apunta fuera de la carpeta (enlace o unión)"
+
+    actual = Path(mov.get("destino") or "")
+    if not actual.is_absolute():
+        return "ruta actual no absoluta"
+    if sesion.get("tipo") == "duplicados":
+        permitidas = [carpeta_datos() / "cuarentena",
+                      Path(base.anchor) / ".arkivx-cuarentena"]
+    else:
+        permitidas = [base]
+    actual_norm = _normalizar(actual)
+    if not any(_dentro_de(actual_norm, _normalizar(_resolver(b)))
+               for b in permitidas):
+        return "el archivo no está en la carpeta ni en la cuarentena de ArkivX"
+    if _es_enlace(actual):
+        return "el archivo es un enlace o unión"
+    return None
+
+
 def deshacer() -> dict:
     """Revierte la última sesión no deshecha del historial.
 
@@ -901,13 +950,18 @@ def deshacer() -> dict:
     errores = []
     notas = []
     for mov in reversed(sesion.get("movimientos", [])):
-        if mov.get("revertido") or mov.get("perdido"):
+        if mov.get("revertido") or mov.get("perdido") or mov.get("rechazado"):
             continue
         origen = Path(mov["origen"])
         if not mov.get("restaurable", True) or mov.get("destino") is None:
             notas.append(
                 f"No restaurable automáticamente (está en la Papelera): {origen}"
             )
+            continue
+        motivo = _ruta_segura_para_deshacer(sesion, mov)
+        if motivo:
+            mov["rechazado"] = motivo
+            notas.append(f"Omitido por seguridad ({motivo}): {origen}")
             continue
         actual = Path(mov["destino"])
         if not actual.exists():
