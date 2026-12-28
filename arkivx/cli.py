@@ -24,6 +24,11 @@ from . import core
 TIPO_SESION = {"organizar": "organize", "duplicados": "duplicates"}
 
 
+def _n(n: int, word: str = "file") -> str:
+    """'1 file', '2 files'."""
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
 def _tipo(sesion) -> str:
     return TIPO_SESION.get(sesion.get("tipo"), sesion.get("tipo", "?"))
 
@@ -52,11 +57,11 @@ def cmd_scan(args) -> int:
     for categoria in core.ORDEN_CATEGORIAS:
         datos = resultado["por_categoria"][categoria]
         if datos["archivos"]:
-            print(f"  {categoria:<14} {datos['archivos']:>5} files   "
+            print(f"  {categoria:<14} {_n(datos['archivos']):>11}   "
                   f"{core.formato_tamano(datos['bytes'])}")
     print("\nBy extension (largest first):")
     for ext, datos in resultado["por_extension"].items():
-        print(f"  {ext:<10} {datos['archivos']:>5} files   "
+        print(f"  {ext:<14} {_n(datos['archivos']):>11}   "
               f"{core.formato_tamano(datos['bytes'])}")
     _omitidas(resultado["omitidas"])
     _errores(resultado["errores"])
@@ -111,14 +116,14 @@ def cmd_organize(args) -> int:
     print(f"Organization plan for: {plan['carpeta']}")
     for mov in plan["movimientos"]:
         print(f"  [{mov['categoria']}] {mov['origen']}  ->  {mov['destino']}")
-    print(f"\nTotal: {len(plan['movimientos'])} files.")
+    print(f"\nTotal: {_n(len(plan['movimientos']))}.")
     _errores(plan["errores"])
     if not args.apply:
         print("\nDRY RUN: nothing was moved. "
               "To apply the plan: organize <folder> --apply")
         return 0
     resultado = core.aplicar_plan(plan)
-    print(f"\n✔ Applied: {len(resultado['movimientos'])} files moved.")
+    print(f"\n✔ Applied: {_n(len(resultado['movimientos']))} moved.")
     _errores(resultado["errores"])
     if resultado["sesion"]:
         print(f"Session saved to history (id {resultado['sesion']['id']}). "
@@ -146,7 +151,7 @@ def cmd_trash_dupes(args) -> int:
               "otherwise to the quarantine in ~/.arkivx).")
         return 0
     salida = core.eliminar_duplicados(resultado)
-    print(f"\n✔ Removed: {len(salida['registros'])} duplicates.")
+    print(f"\n✔ Removed: {_n(len(salida['registros']), 'duplicate')}.")
     for registro in salida["registros"]:
         if registro["metodo"] == "papelera":
             print(f"  Recycle Bin: {registro['origen']}")
@@ -171,7 +176,7 @@ def cmd_undo(args) -> int:
     for nota in resultado["notas"]:
         print(f"  ⚠ {nota}")
     _errores(resultado["errores"])
-    print(f"Total reverted: {len(resultado['revertidos'])} files.")
+    print(f"Total reverted: {_n(len(resultado['revertidos']))}.")
     if not resultado["completa"]:
         print("Some files could not be reverted (in use or access "
               "denied). Close them and run again: undo")

@@ -36,6 +36,14 @@ class TestHelpMenu(unittest.TestCase):
         self.assertIsInstance(app.windows_dark_mode(), bool)
 
 
+class TestPlural(unittest.TestCase):
+    def test_singular_and_plural(self):
+        self.assertEqual(app.count(1), "1 file")
+        self.assertEqual(app.count(0), "0 files")
+        self.assertEqual(app.count(3, "group"), "3 groups")
+        self.assertEqual(cli._n(1), "1 file")
+
+
 class TestCliHistory(BaseTemporal):
     def test_history_command_and_spanish_alias(self):
         for comando in ("history", "historial"):

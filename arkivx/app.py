@@ -53,6 +53,29 @@ URL_SUPPORT = "https://wcdeveloper-us.com/arkivx/support.html"
 SESSION_TYPES = {"organizar": "organize", "duplicados": "duplicates"}
 
 
+def count(n: int, word: str = "file") -> str:
+    """'1 file', '2 files'."""
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def dark_title_bar(window) -> None:
+    """Ask Windows 10/11 to draw the window title bar in dark mode.
+    Does nothing on other systems or if the call is not supported."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
+        valor = ctypes.c_int(1)
+        for atributo in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE (new, old)
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, atributo, ctypes.byref(valor),
+                    ctypes.sizeof(valor)) == 0:
+                break
+    except Exception:  # cosmetic only: never block the app
+        pass
+
+
 def windows_dark_mode() -> bool:
     """True if Windows apps are set to dark mode. False elsewhere or if the
     setting cannot be read."""
@@ -111,13 +134,17 @@ class ArkivXApp:
         self._cola = queue.Queue()
         self._ocupado = False
         self._botones = []
-        self._construir_menu()
         self._construir()
+        if self.oscuro and sv_ttk is not None:
+            # After the window is drawn, so the theme is already in place.
+            self.raiz.after(150, lambda: dark_title_bar(self.raiz))
 
     # -- Building the interface -------------------------------------------
-    def _construir_menu(self):
-        barra = tk.Menu(self.raiz)
-        ayuda = tk.Menu(barra, tearoff=False)
+    def _menu_ayuda(self, padre):
+        """Help ▾ button (a themed button instead of a native menu bar,
+        which Windows always draws light)."""
+        boton = ttk.Menubutton(padre, text="Help")
+        ayuda = tk.Menu(boton, tearoff=False)
         ayuda.add_command(label="User Guide",
                           command=lambda: webbrowser.open(URL_GUIDE))
         ayuda.add_command(label="Report a Bug…", command=self._reportar_bug)
@@ -127,8 +154,8 @@ class ArkivXApp:
                           command=lambda: webbrowser.open(URL_PRIVACY))
         ayuda.add_separator()
         ayuda.add_command(label=f"About {APP_NAME}", command=self._acerca_de)
-        barra.add_cascade(label="Help", menu=ayuda)
-        self.raiz.config(menu=barra)
+        boton["menu"] = ayuda
+        return boton
 
     def _boton(self, padre, texto, comando, acento=False, **pack):
         boton = ttk.Button(padre, text=texto, command=comando)
@@ -161,6 +188,7 @@ class ArkivXApp:
         ttk.Separator(acciones, orient="vertical").pack(
             side="left", fill="y", padx=12)
         self._boton(acciones, "Undo Last Session", self._deshacer)
+        self._menu_ayuda(acciones).pack(side="right")
 
         self.pestanas = ttk.Notebook(self.raiz)
         self.pestanas.pack(fill="both", expand=True, padx=12, pady=6)
@@ -316,14 +344,14 @@ class ArkivXApp:
             datos = resultado["por_categoria"][categoria]
             if datos["archivos"]:
                 lineas.append(
-                    f"  {categoria:<14} {datos['archivos']:>5} files   "
+                    f"  {categoria:<14} {count(datos['archivos']):>11}   "
                     f"{core.formato_tamano(datos['bytes'])}"
                 )
         lineas.append("")
         lineas.append("By extension:")
         for ext, datos in resultado["por_extension"].items():
             lineas.append(
-                f"  {ext:<14} {datos['archivos']:>5} files   "
+                f"  {ext:<14} {count(datos['archivos']):>11}   "
                 f"{core.formato_tamano(datos['bytes'])}"
             )
         if resultado["omitidas"]:
@@ -343,7 +371,7 @@ class ArkivXApp:
         self.txt_diagnostico.insert("1.0", "\n".join(lineas))
         self.pestanas.select(0)
         self.estado.set(
-            f"Scan complete: {resultado['total_archivos']} files, "
+            f"Scan complete: {count(resultado['total_archivos'])}, "
             f"{core.formato_tamano(resultado['total_bytes'])}."
         )
 
@@ -376,8 +404,8 @@ class ArkivXApp:
                 )
         self.pestanas.select(1)
         self.estado.set(
-            f"Duplicates: {resultado['total_grupos']} groups, "
-            f"{resultado['total_candidatos']} candidates, "
+            f"Duplicates: {count(resultado['total_grupos'], 'group')}, "
+            f"{count(resultado['total_candidatos'], 'candidate')}, "
             f"recoverable space: "
             f"{core.formato_tamano(resultado['espacio_recuperable'])}. "
             "Review the list before removing anything."
@@ -400,11 +428,11 @@ class ArkivXApp:
                 values=(mov["origen"], mov["categoria"], mov["destino"]),
             )
         self.pestanas.select(2)
-        mensaje = (f"Plan ready (preview): {len(plan['movimientos'])} "
-                   "moves. Nothing has been moved yet; review it and click "
+        mensaje = (f"Plan ready (preview): "
+                   f"{count(len(plan['movimientos']), 'move')}. Nothing has been moved yet; review it and click "
                    "\"Apply Plan\".")
         if plan["errores"]:
-            mensaje += (f" {len(plan['errores'])} files are not included "
+            mensaje += (f" {count(len(plan['errores']))} not included "
                         "in the plan.")
         self.estado.set(mensaje)
 
@@ -417,7 +445,7 @@ class ArkivXApp:
         if not messagebox.askyesno(
             APP_NAME,
             f"Apply the plan in\n{plan['carpeta']}?\n\n"
-            f"{len(plan['movimientos'])} files will be moved into their "
+            f"{count(len(plan['movimientos']))} will be moved into their "
             "category folders. You can undo this with \"Undo Last "
             "Session\".",
         ):
@@ -430,8 +458,8 @@ class ArkivXApp:
         )
 
     def _plan_aplicado(self, resultado):
-        mensaje = (f"Plan applied: {len(resultado['movimientos'])} "
-                   "files moved.")
+        mensaje = (f"Plan applied: {count(len(resultado['movimientos']))} "
+                   "moved.")
         if resultado["errores"]:
             mensaje += f" {len(resultado['errores'])} could not be moved."
             messagebox.showwarning(APP_NAME, self._resumen_errores(
@@ -459,7 +487,7 @@ class ArkivXApp:
             return
         if not messagebox.askyesno(
             APP_NAME,
-            f"Remove {total} duplicates in\n{resultado['carpeta']}?\n\n"
+            f"Remove {count(total, 'duplicate')} in\n{resultado['carpeta']}?\n\n"
             "The copy marked \"keep\" is never touched, and every file is "
             "checked again before it is removed. " + self._destino_duplicados(),
         ):
@@ -505,7 +533,7 @@ class ArkivXApp:
         sesion = resultado["sesion"]
         tipo = SESSION_TYPES.get(sesion.get("tipo"), sesion.get("tipo", "?"))
         mensaje = (f"Session undone ({tipo} from {sesion['fecha']}): "
-                   f"{len(resultado['revertidos'])} files restored.")
+                   f"{count(len(resultado['revertidos']))} restored.")
         if resultado["notas"]:
             mensaje += "\n\n" + "\n".join(resultado["notas"][:20])
         if not resultado["completa"]:
