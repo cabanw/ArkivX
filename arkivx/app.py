@@ -76,6 +76,51 @@ def dark_title_bar(window) -> None:
         pass
 
 
+def enable_dpi_awareness() -> str:
+    """Make the window sharp on high-DPI screens (125 %, 150 %...).
+
+    The MSIX build declares PerMonitorV2 in ArkivX.exe's manifest. Tk 8.6
+    does not redraw itself when a window moves to a monitor with another
+    scale, so the windows of this thread are made *system* DPI aware: they
+    are drawn sharp at the main display's scale and Windows only rescales
+    them on a monitor with a different scale. Must run before tk.Tk().
+    Returns the method used ("thread", "process", "legacy" or "none").
+    Never raises.
+    """
+    if sys.platform != "win32":
+        return "none"
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        try:  # Windows 10 1607+
+            fn = user32.SetThreadDpiAwarenessContext
+            fn.restype = ctypes.c_void_p
+            fn.argtypes = [ctypes.c_void_p]
+            if fn(ctypes.c_void_p(-2)):  # DPI_AWARENESS_CONTEXT_SYSTEM_AWARE
+                return "thread"
+        except AttributeError:
+            pass
+        try:  # Windows 8.1+
+            if ctypes.windll.shcore.SetProcessDpiAwareness(1) == 0:
+                return "process"
+        except (AttributeError, OSError):
+            pass
+        if user32.SetProcessDPIAware():
+            return "legacy"
+    except Exception:  # cosmetic only: never block the app
+        pass
+    return "none"
+
+
+def ui_scale(window) -> float:
+    """Screen scale relative to 100 % (96 DPI): 1.0, 1.25, 1.5... Used to
+    size what Tk does not scale by itself (window size, columns, rows)."""
+    try:
+        return max(1.0, round(window.winfo_fpixels("1i") / 96.0, 2))
+    except Exception:
+        return 1.0
+
+
 def windows_dark_mode() -> bool:
     """True if Windows apps are set to dark mode. False elsewhere or if the
     setting cannot be read."""
@@ -116,12 +161,25 @@ class ArkivXApp:
     def __init__(self, raiz):
         self.raiz = raiz
         self.raiz.title(f"{APP_NAME} — Every file in its place")
-        self.raiz.geometry("1040x660")
-        self.raiz.minsize(760, 480)
+        self.escala = ui_scale(raiz)
+        # Designed at 1040x660 (100 %), never larger than 90 % of the screen.
+        ancho = min(self._px(1040), int(raiz.winfo_screenwidth() * 0.9))
+        alto = min(self._px(660), int(raiz.winfo_screenheight() * 0.85))
+        self.raiz.geometry(f"{ancho}x{alto}")
+        self.raiz.minsize(self._px(760), self._px(480))
         self.raiz.protocol("WM_DELETE_WINDOW", self._cerrar)
         self.oscuro = windows_dark_mode()
         if sv_ttk is not None:
             sv_ttk.set_theme("dark" if self.oscuro else "light")
+        if self.escala > 1.0:
+            self._escalar_fuentes()
+            # ttk does not scale the Treeview row height either.
+            estilo = ttk.Style(self.raiz)
+            try:
+                alto = int(estilo.lookup("Treeview", "rowheight") or 20)
+            except (tk.TclError, ValueError):
+                alto = 20
+            estilo.configure("Treeview", rowheight=self._px(alto))
 
         self.carpeta = tk.StringVar()
         self.estado = tk.StringVar(
@@ -138,6 +196,22 @@ class ArkivXApp:
         if self.oscuro and sv_ttk is not None:
             # After the window is drawn, so the theme is already in place.
             self.raiz.after(150, lambda: dark_title_bar(self.raiz))
+
+    def _escalar_fuentes(self):
+        """sv-ttk sizes its fonts in pixels (negative sizes), which Tk does
+        not scale with the screen DPI: scale them by hand."""
+        from tkinter import font as tkfont
+        for nombre in tkfont.names(self.raiz):
+            if not nombre.startswith("SunValley"):
+                continue
+            fuente = tkfont.nametofont(nombre, root=self.raiz)
+            tamano = int(fuente.cget("size"))
+            if tamano < 0:
+                fuente.configure(size=-self._px(-tamano))
+
+    def _px(self, valor: int) -> int:
+        """Pixels designed at 100 % scaled to this screen."""
+        return int(round(valor * self.escala))
 
     # -- Building the interface -------------------------------------------
     def _menu_ayuda(self, padre):
@@ -224,7 +298,8 @@ class ArkivXApp:
         arbol = ttk.Treeview(marco, columns=columnas, show="headings")
         for columna in columnas:
             arbol.heading(columna, text=columna.capitalize())
-            arbol.column(columna, width=300 if columna != "size" else 90)
+            arbol.column(columna,
+                         width=self._px(300 if columna != "size" else 90))
         barra = ttk.Scrollbar(marco, orient="vertical", command=arbol.yview)
         arbol.configure(yscrollcommand=barra.set)
         barra.pack(side="right", fill="y")
@@ -564,6 +639,7 @@ def main() -> int:
               "available in this Python. Use the CLI: python -m arkivx.cli",
               file=sys.stderr)
         return 1
+    enable_dpi_awareness()
     ventana = tk.Tk()
     ArkivXApp(ventana)
     ventana.mainloop()

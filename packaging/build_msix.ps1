@@ -5,7 +5,7 @@
 #
 # What it does:
 #   1. Runs the tests (stops if they fail).
-#   2. Builds with PyInstaller in folder mode (--onedir), the recommended
+#   2. Builds with PyInstaller in folder mode (--onedir) with the high-DPI manifest, the recommended
 #      mode inside an MSIX: it starts faster than --onefile and does not
 #      extract to %TEMP%. Includes sv-ttk (Windows 11 theme).
 #   3. Assembles build\msix\stage with the manifest, icons and the app.
@@ -67,6 +67,7 @@ Write-Host "== Building (onedir)"
 $pyiDist = Join-Path $build "msix\pyi-dist"
 & $py -m PyInstaller --noconfirm --clean --onedir --windowed --name ArkivX `
     --icon (Join-Path $msixSrc "ArkivX.ico") `
+    --manifest (Join-Path $msixSrc "dpi.manifest") `
     --collect-data sv_ttk `
     --paths $root `
     --distpath $pyiDist `

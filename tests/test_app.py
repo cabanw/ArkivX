@@ -36,6 +36,33 @@ class TestHelpMenu(unittest.TestCase):
         self.assertIsInstance(app.windows_dark_mode(), bool)
 
 
+class TestHighDpi(unittest.TestCase):
+    def test_dpi_awareness_never_raises(self):
+        self.assertIn(app.enable_dpi_awareness(),
+                      ("thread", "process", "legacy", "none"))
+
+    def test_ui_scale_follows_screen_dpi(self):
+        class Fake:
+            def __init__(self, dpi):
+                self.dpi = dpi
+
+            def winfo_fpixels(self, _):
+                return self.dpi
+        self.assertEqual(app.ui_scale(Fake(96)), 1.0)
+        self.assertEqual(app.ui_scale(Fake(144)), 1.5)
+        self.assertEqual(app.ui_scale(Fake(72)), 1.0)  # never shrinks
+        self.assertEqual(app.ui_scale(object()), 1.0)  # no Tk: no error
+
+    def test_manifest_declares_per_monitor_v2(self):
+        raiz = Path(__file__).resolve().parent.parent
+        texto = (raiz / "packaging" / "msix" / "dpi.manifest").read_text(
+            encoding="utf-8")
+        self.assertIn("PerMonitorV2", texto)
+        build = (raiz / "packaging" / "build_msix.ps1").read_text(
+            encoding="utf-8")
+        self.assertIn("dpi.manifest", build)
+
+
 class TestPlural(unittest.TestCase):
     def test_singular_and_plural(self):
         self.assertEqual(app.count(1), "1 file")
