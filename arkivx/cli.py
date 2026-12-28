@@ -1,14 +1,15 @@
-"""Interfaz de línea de comandos de ArkivX (en español).
+"""ArkivX command-line interface.
 
-Uso:
-    python -m arkivx.cli scan <carpeta> [--json]
-    python -m arkivx.cli dupes <carpeta> [--json]
-    python -m arkivx.cli organize <carpeta> [--dry-run | --apply]
-    python -m arkivx.cli trash-dupes <carpeta> [--apply]
+Usage:
+    python -m arkivx.cli scan <folder> [--json]
+    python -m arkivx.cli dupes <folder> [--json]
+    python -m arkivx.cli organize <folder> [--dry-run | --apply]
+    python -m arkivx.cli trash-dupes <folder> [--apply]
     python -m arkivx.cli undo
-    python -m arkivx.cli historial
+    python -m arkivx.cli history
 
-Nada se mueve ni se elimina sin --apply: por defecto todo es simulación.
+Nothing is moved or removed without --apply: everything is a dry run by
+default.
 """
 from __future__ import annotations
 
@@ -18,17 +19,30 @@ import sys
 
 from . import core
 
+# Internal session types stored in historial.json (kept for compatibility)
+# and how they are shown to the user.
+TIPO_SESION = {"organizar": "organize", "duplicados": "duplicates"}
+
+
+def _n(n: int, word: str = "file") -> str:
+    """'1 file', '2 files'."""
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def _tipo(sesion) -> str:
+    return TIPO_SESION.get(sesion.get("tipo"), sesion.get("tipo", "?"))
+
 
 def _errores(errores) -> None:
     for error in errores or []:
         ruta = error.get("ruta") or error.get("origen") or "?"
-        print(f"  ⚠ Omitido: {ruta} — {error.get('error', '')}", file=sys.stderr)
+        print(f"  ⚠ Skipped: {ruta} — {error.get('error', '')}", file=sys.stderr)
 
 
 def _omitidas(omitidas) -> None:
     if omitidas:
-        print(f"\n({len(omitidas)} carpetas omitidas: ocultas, de sistema, "
-              "de aplicaciones o enlaces.)")
+        print(f"\n({len(omitidas)} folders skipped: hidden, system, "
+              "application folders or links.)")
 
 
 def cmd_scan(args) -> int:
@@ -36,18 +50,18 @@ def cmd_scan(args) -> int:
     if args.json:
         print(json.dumps(resultado, ensure_ascii=False, indent=2))
         return 0
-    print(f"Carpeta: {resultado['carpeta']}")
-    print(f"Archivos: {resultado['total_archivos']}  "
-          f"Tamaño total: {core.formato_tamano(resultado['total_bytes'])}")
-    print("\nPor categoría:")
+    print(f"Folder: {resultado['carpeta']}")
+    print(f"Files: {resultado['total_archivos']}  "
+          f"Total size: {core.formato_tamano(resultado['total_bytes'])}")
+    print("\nBy category:")
     for categoria in core.ORDEN_CATEGORIAS:
         datos = resultado["por_categoria"][categoria]
         if datos["archivos"]:
-            print(f"  {categoria:<14} {datos['archivos']:>5} archivos   "
+            print(f"  {categoria:<14} {_n(datos['archivos']):>11}   "
                   f"{core.formato_tamano(datos['bytes'])}")
-    print("\nPor extensión (mayor a menor tamaño):")
+    print("\nBy extension (largest first):")
     for ext, datos in resultado["por_extension"].items():
-        print(f"  {ext:<10} {datos['archivos']:>5} archivos   "
+        print(f"  {ext:<14} {_n(datos['archivos']):>11}   "
               f"{core.formato_tamano(datos['bytes'])}")
     _omitidas(resultado["omitidas"])
     _errores(resultado["errores"])
@@ -66,54 +80,54 @@ def cmd_dupes(args) -> int:
 
 
 def _mostrar_duplicados(resultado) -> None:
-    print(f"Carpeta: {resultado['carpeta']}")
+    print(f"Folder: {resultado['carpeta']}")
     if not resultado["grupos"]:
-        print("No se encontraron duplicados. 🎉")
+        print("No duplicates found. 🎉")
         return
     for i, grupo in enumerate(resultado["grupos"], 1):
         tamano = core.formato_tamano(grupo["tamano"])
-        print(f"\nGrupo {i}: {len(grupo['archivos'])} copias de {tamano} "
-              f"(se recuperan {core.formato_tamano(grupo['espacio_recuperable'])})")
+        print(f"\nGroup {i}: {len(grupo['archivos'])} copies of {tamano} "
+              f"({core.formato_tamano(grupo['espacio_recuperable'])} recoverable)")
         for archivo in grupo["archivos"]:
             print(f"  {_marca(archivo, grupo):<12} {archivo['ruta']}")
-    print(f"\nGrupos de duplicados: {resultado['total_grupos']}  "
-          f"Candidatos a eliminar: {resultado['total_candidatos']}  "
-          f"Espacio recuperable: "
+    print(f"\nDuplicate groups: {resultado['total_grupos']}  "
+          f"Removal candidates: {resultado['total_candidatos']}  "
+          f"Recoverable space: "
           f"{core.formato_tamano(resultado['espacio_recuperable'])}")
     if any(a["protegido"] for g in resultado["grupos"] for a in g["archivos"]):
-        print("🔒 = dentro de un proyecto/paquete (.git, package.json, "
-              "solution.xml…): nunca se elimina.")
+        print("🔒 = inside a project/package (.git, package.json, "
+              "solution.xml…): never removed.")
 
 
 def _marca(archivo, grupo) -> str:
     if archivo.get("protegido"):
-        return "🔒 protegido"
+        return "🔒 protected"
     if archivo["ruta"] == grupo["conservar"]:
-        return "✓ conservar"
-    return "✗ candidato"
+        return "✓ keep"
+    return "✗ candidate"
 
 
 def cmd_organize(args) -> int:
     plan = core.plan_organizar(args.carpeta)
     if not plan["movimientos"]:
-        print("No hay archivos sueltos que organizar en la raíz de la carpeta.")
+        print("There are no loose files to organize at the top of this folder.")
         _errores(plan["errores"])
         return 0
-    print(f"Plan de organización para: {plan['carpeta']}")
+    print(f"Organization plan for: {plan['carpeta']}")
     for mov in plan["movimientos"]:
         print(f"  [{mov['categoria']}] {mov['origen']}  ->  {mov['destino']}")
-    print(f"\nTotal: {len(plan['movimientos'])} archivos.")
+    print(f"\nTotal: {_n(len(plan['movimientos']))}.")
     _errores(plan["errores"])
     if not args.apply:
-        print("\nSIMULACIÓN: no se movió nada. "
-              "Para aplicar el plan: organize <carpeta> --apply")
+        print("\nDRY RUN: nothing was moved. "
+              "To apply the plan: organize <folder> --apply")
         return 0
     resultado = core.aplicar_plan(plan)
-    print(f"\n✔ Aplicado: {len(resultado['movimientos'])} archivos movidos.")
+    print(f"\n✔ Applied: {_n(len(resultado['movimientos']))} moved.")
     _errores(resultado["errores"])
     if resultado["sesion"]:
-        print(f"Sesión registrada en el historial (id {resultado['sesion']['id']}). "
-              "Se puede revertir con: undo")
+        print(f"Session saved to history (id {resultado['sesion']['id']}). "
+              "You can revert it with: undo")
     return 0
 
 
@@ -123,29 +137,29 @@ def cmd_trash_dupes(args) -> int:
     _errores(resultado["errores"])
     if not resultado["total_candidatos"]:
         if resultado["grupos"]:
-            print("\nTodas las copias están protegidas: no hay nada que eliminar.")
+            print("\nAll copies are protected: there is nothing to remove.")
         return 0
     if core.es_raiz_unidad_datos(resultado["carpeta"]):
-        print("\nRaíz de disco: aquí solo se pueden buscar duplicados, no "
-              "eliminarlos. Elige una subcarpeta y vuelve a ejecutar.")
+        print("\nDrive root: duplicates can only be found here, not "
+              "removed. Choose a subfolder and run again.")
         return 0 if not args.apply else 1
     if not args.apply:
-        print("\nSIMULACIÓN: no se eliminó nada. Los archivos marcados como "
-              "«candidato» son los que se eliminarían.")
-        print("Para eliminarlos: trash-dupes <carpeta> --apply "
-              "(irán a la Papelera si send2trash está instalado; si no, "
-              "a la cuarentena de ~/.arkivx).")
+        print("\nDRY RUN: nothing was removed. Files marked as "
+              "\"candidate\" are the ones that would be removed.")
+        print("To remove them: trash-dupes <folder> --apply "
+              "(they go to the Recycle Bin if send2trash is installed; "
+              "otherwise to the quarantine in ~/.arkivx).")
         return 0
     salida = core.eliminar_duplicados(resultado)
-    print(f"\n✔ Eliminados: {len(salida['registros'])} duplicados.")
+    print(f"\n✔ Removed: {_n(len(salida['registros']), 'duplicate')}.")
     for registro in salida["registros"]:
         if registro["metodo"] == "papelera":
-            print(f"  Papelera:    {registro['origen']}")
+            print(f"  Recycle Bin: {registro['origen']}")
         else:
-            print(f"  Cuarentena:  {registro['origen']}  ->  {registro['destino']}")
+            print(f"  Quarantine:  {registro['origen']}  ->  {registro['destino']}")
     _errores(salida["errores"])
     if salida["sesion"]:
-        print(f"Sesión registrada en el historial (id {salida['sesion']['id']}).")
+        print(f"Session saved to history (id {salida['sesion']['id']}).")
     return 0
 
 
@@ -155,17 +169,17 @@ def cmd_undo(args) -> int:
         print(resultado["mensaje"])
         return 0
     sesion = resultado["sesion"]
-    print(f"Sesión deshecha: {sesion['tipo']} del {sesion['fecha']} "
+    print(f"Session undone: {_tipo(sesion)} from {sesion['fecha']} "
           f"(id {sesion['id']}).")
     for rev in resultado["revertidos"]:
         print(f"  ↩ {rev['de']}  ->  {rev['a']}")
     for nota in resultado["notas"]:
         print(f"  ⚠ {nota}")
     _errores(resultado["errores"])
-    print(f"Total revertido: {len(resultado['revertidos'])} archivos.")
+    print(f"Total reverted: {_n(len(resultado['revertidos']))}.")
     if not resultado["completa"]:
-        print("Algunos archivos no se pudieron revertir (en uso o sin "
-              "permiso). Ciérralos y vuelve a ejecutar: undo")
+        print("Some files could not be reverted (in use or access "
+              "denied). Close them and run again: undo")
         return 1
     return 0
 
@@ -173,18 +187,18 @@ def cmd_undo(args) -> int:
 def cmd_historial(args) -> int:
     historial = core.cargar_historial()
     if not historial["sesiones"]:
-        print("El historial está vacío.")
+        print("The history is empty.")
         return 0
     for sesion in historial["sesiones"]:
         if sesion.get("deshecha"):
-            estado = "deshecha"
+            estado = "undone"
         elif sesion.get("deshacer_parcial"):
-            estado = "deshecha a medias"
+            estado = "partly undone"
         else:
-            estado = "activa"
-        print(f"  [{estado}] {sesion['fecha']}  {sesion['tipo']:<10} "
-              f"{len(sesion.get('movimientos', []))} movimientos  "
-              f"carpeta: {sesion.get('carpeta')}  (id {sesion['id']})")
+            estado = "active"
+        print(f"  [{estado}] {sesion['fecha']}  {_tipo(sesion):<10} "
+              f"{len(sesion.get('movimientos', []))} moves  "
+              f"folder: {sesion.get('carpeta')}  (id {sesion['id']})")
     return 0
 
 
@@ -198,42 +212,43 @@ def main(argv=None) -> int:
             pass
     parser = argparse.ArgumentParser(
         prog="arkivx",
-        description="ArkivX — organiza tus archivos y limpia duplicados. "
-                    "Cada archivo en su lugar.",
+        description="ArkivX — organize your files and clean up duplicates. "
+                    "Every file in its place.",
     )
     sub = parser.add_subparsers(dest="comando", required=True)
 
-    p = sub.add_parser("scan", help="Diagnóstico de una carpeta.")
-    p.add_argument("carpeta")
-    p.add_argument("--json", action="store_true", help="Salida en JSON.")
+    p = sub.add_parser("scan", help="Analyze a folder.")
+    p.add_argument("carpeta", metavar="folder")
+    p.add_argument("--json", action="store_true", help="JSON output.")
     p.set_defaults(func=cmd_scan)
 
-    p = sub.add_parser("dupes", help="Buscar duplicados por contenido.")
-    p.add_argument("carpeta")
-    p.add_argument("--json", action="store_true", help="Salida en JSON.")
+    p = sub.add_parser("dupes", help="Find duplicates by content.")
+    p.add_argument("carpeta", metavar="folder")
+    p.add_argument("--json", action="store_true", help="JSON output.")
     p.set_defaults(func=cmd_dupes)
 
     p = sub.add_parser("organize",
-                       help="Organizar por tipo (simulación por defecto).")
-    p.add_argument("carpeta")
+                       help="Organize by file type (dry run by default).")
+    p.add_argument("carpeta", metavar="folder")
     grupo = p.add_mutually_exclusive_group()
     grupo.add_argument("--dry-run", dest="apply", action="store_false",
-                       help="Solo mostrar el plan (por defecto).")
+                       help="Only show the plan (default).")
     grupo.add_argument("--apply", dest="apply", action="store_true",
-                       help="Aplicar el plan de movimientos.")
+                       help="Apply the planned moves.")
     p.set_defaults(func=cmd_organize, apply=False)
 
     p = sub.add_parser("trash-dupes",
-                       help="Eliminar duplicados (simulación por defecto).")
-    p.add_argument("carpeta")
+                       help="Remove duplicates (dry run by default).")
+    p.add_argument("carpeta", metavar="folder")
     p.add_argument("--apply", action="store_true",
-                   help="Eliminar los candidatos (Papelera o cuarentena).")
+                   help="Remove the candidates (Recycle Bin or quarantine).")
     p.set_defaults(func=cmd_trash_dupes)
 
-    p = sub.add_parser("undo", help="Deshacer la última sesión.")
+    p = sub.add_parser("undo", help="Undo the last session.")
     p.set_defaults(func=cmd_undo)
 
-    p = sub.add_parser("historial", help="Ver el historial de sesiones.")
+    p = sub.add_parser("history", aliases=["historial"],
+                       help="Show the session history.")
     p.set_defaults(func=cmd_historial)
 
     args = parser.parse_args(argv)

@@ -49,12 +49,12 @@ TAMANO_PARCIAL = 64 * 1024       # hash parcial: primeros 64 KB
 # Categorías por extensión
 # ---------------------------------------------------------------------------
 CATEGORIAS = {
-    "Documentos": {
+    "Documents": {
         ".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".md",
         ".xls", ".xlsx", ".ods", ".csv", ".tsv",
         ".ppt", ".pptx", ".odp",
     },
-    "Imágenes": {
+    "Images": {
         ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".svg", ".webp",
         ".tif", ".tiff", ".ico", ".heic", ".raw",
         # RAW de cámara: Nikon, Canon, Sony, Adobe, Olympus, Panasonic,
@@ -69,23 +69,23 @@ CATEGORIAS = {
     "Audio": {
         ".mp3", ".wav", ".flac", ".aac", ".ogg", ".m4a", ".wma", ".opus",
     },
-    "Instaladores": {
+    "Installers": {
         ".exe", ".msi", ".dmg", ".pkg", ".deb", ".rpm", ".apk", ".appimage",
     },
-    "Comprimidos": {
+    "Archives": {
         ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".tgz",
     },
-    "Código": {
+    "Code": {
         ".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".htm", ".css",
         ".json", ".xml", ".yml", ".yaml", ".java", ".c", ".h", ".cpp",
         ".hpp", ".cs", ".php", ".rb", ".go", ".rs", ".sh", ".bat",
         ".ps1", ".sql", ".ipynb",
     },
-    "Discos virtuales": {
+    "Disk Images": {
         ".iso", ".img", ".vhd", ".vhdx", ".vmdk", ".vdi",
     },
 }
-ORDEN_CATEGORIAS = list(CATEGORIAS) + ["Otros"]
+ORDEN_CATEGORIAS = list(CATEGORIAS) + ["Other"]
 _EXT_A_CATEGORIA = {
     ext: cat for cat, extensiones in CATEGORIAS.items() for ext in extensiones
 }
@@ -158,8 +158,8 @@ _REPARSE_UNION = 0xA0000003          # IO_REPARSE_TAG_MOUNT_POINT (junction)
 
 
 def categoria_de(ruta) -> str:
-    """Categoría de un archivo según su extensión ('Otros' si no se conoce)."""
-    return _EXT_A_CATEGORIA.get(Path(ruta).suffix.lower(), "Otros")
+    """Categoría de un archivo según su extensión ('Other' si no se conoce)."""
+    return _EXT_A_CATEGORIA.get(Path(ruta).suffix.lower(), "Other")
 
 
 def formato_tamano(num_bytes) -> str:
@@ -339,21 +339,21 @@ def _validar_carpeta(carpeta, solo_lectura: bool = False) -> Path:
         carpeta = str(carpeta).strip() + os.sep
     original = Path(carpeta).expanduser()
     if not original.exists():
-        raise ValueError(f"La carpeta no existe: {original}")
+        raise ValueError(f"Folder not found: {original}")
     if not original.is_dir():
-        raise ValueError(f"No es una carpeta: {original}")
+        raise ValueError(f"Not a folder: {original}")
     p = _resolver(original)
     if es_raiz_unidad_datos(p):
         if solo_lectura:
             return p
         raise ValueError(
-            f"Raíz de disco: se puede escanear y buscar duplicados, pero "
-            f"no organizar. Elige una subcarpeta: {p}"
+            f"Drive root: you can scan it and find duplicates, but not "
+            f"organize it. Choose a subfolder: {p}"
         )
     if es_carpeta_protegida(carpeta) or es_carpeta_protegida(p):
         raise ValueError(
-            f"Carpeta protegida (sistema, raíz del disco o carpeta personal), "
-            f"ArkivX no la toca: {p}"
+            f"Protected folder (system, drive root or user profile); "
+            f"ArkivX will not touch it: {p}"
         )
     return p
 
@@ -394,12 +394,12 @@ def _iter_archivos(raiz: Path, errores: list, omitidas: list,
                 dirnames.remove(nombre_dir)
                 continue
             if _es_enlace_st(st):
-                motivo = "Enlace o unión: no se sigue."
+                motivo = "Link or junction: not followed."
             elif any(_dentro_de(_normalizar(sub), s) for s in sistema):
-                motivo = "Carpeta del sistema."
+                motivo = "System folder."
             elif (nombre_dir.lower() in CARPETAS_OMITIDAS
                   or _oculto_o_sistema(nombre_dir, st)):
-                motivo = "Carpeta oculta, de sistema o de aplicaciones."
+                motivo = "Hidden, system or application folder."
             else:
                 continue
             dirnames.remove(nombre_dir)
@@ -435,7 +435,7 @@ def escanear(carpeta) -> dict:
         cat = categoria_de(ruta)
         por_categoria[cat]["archivos"] += 1
         por_categoria[cat]["bytes"] += tamano
-        ext = ruta.suffix.lower() or "(sin extensión)"
+        ext = ruta.suffix.lower() or "(no extension)"
         datos = por_extension.setdefault(ext, {"archivos": 0, "bytes": 0})
         datos["archivos"] += 1
         datos["bytes"] += tamano
@@ -508,7 +508,7 @@ def encontrar_duplicados(carpeta) -> dict:
         if _solo_en_nube(st):
             errores.append({
                 "ruta": str(ruta),
-                "error": "Solo está en la nube: omitido para no descargarlo.",
+                "error": "Cloud-only file: skipped so it is not downloaded.",
             })
             continue
         if st.st_ino:
@@ -625,16 +625,16 @@ def plan_organizar(carpeta) -> dict:
     reservados = set()
     if _dentro_de_respaldo(raiz):
         raise ValueError(
-            f"La carpeta es (o está dentro de) una copia de seguridad o un "
-            f"catálogo de Lightroom. Mover sus archivos la dejaría "
-            f"inservible; ArkivX no la organiza: {raiz}"
+            f"This folder is (or is inside) a backup or a Lightroom "
+            f"catalog. Moving its files would break it, so ArkivX will "
+            f"not organize it: {raiz}"
         )
     entradas = sorted(raiz.iterdir(), key=lambda p: p.name.lower())
     if _es_carpeta_proyecto(e.name for e in entradas):
         raise ValueError(
-            f"La carpeta parece un proyecto, paquete o catálogo (tiene .git, "
-            f"package.json, .lrcat…). Reorganizar sus archivos lo "
-            f"rompería; ArkivX no la organiza: {raiz}"
+            f"This folder looks like a project, package or catalog (it has "
+            f".git, package.json, .lrcat…). Reorganizing its files would "
+            f"break it, so ArkivX will not organize it: {raiz}"
         )
     for entrada in entradas:
         try:
@@ -649,8 +649,8 @@ def plan_organizar(carpeta) -> dict:
         if carpeta_cat.exists() and not carpeta_cat.is_dir():
             errores.append({
                 "ruta": str(entrada),
-                "error": f"Ya existe un archivo llamado «{categoria}» que "
-                         "impide crear esa carpeta de categoría.",
+                "error": f"A file named \"{categoria}\" already exists and "
+                         "prevents creating that category folder.",
             })
             continue
         destino = _destino_unico(carpeta_cat / entrada.name, reservados)
@@ -674,7 +674,7 @@ def aplicar_plan(plan: dict) -> dict:
             if _es_archivo_movible(origen) is None:
                 errores.append({
                     "ruta": str(origen),
-                    "error": "Ya no es un archivo normal: omitido.",
+                    "error": "No longer a regular file: skipped.",
                 })
                 continue
             destino.parent.mkdir(parents=True, exist_ok=True)
@@ -740,8 +740,8 @@ def eliminar_duplicados(resultado: dict) -> dict:
     base = Path(resultado.get("carpeta", ""))
     if es_raiz_unidad_datos(base):
         raise ValueError(
-            f"Raíz de disco: aquí solo se pueden buscar duplicados, no "
-            f"eliminarlos. Elige una subcarpeta y vuelve a buscar: {base}"
+            f"Drive root: duplicates can only be found here, not removed. "
+            f"Choose a subfolder and search again: {base}"
         )
     sello = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     try:
@@ -765,21 +765,21 @@ def eliminar_duplicados(resultado: dict) -> dict:
             for candidato in grupo.get("candidatos", []):
                 errores.append({
                     "ruta": candidato,
-                    "error": "La copia a conservar ya no existe o cambió "
-                             f"({conservar}): grupo omitido por seguridad.",
+                    "error": "The copy to keep no longer exists or has "
+                             f"changed ({conservar}): group skipped for safety.",
                 })
             continue
         for candidato in grupo.get("candidatos", []):
             ruta = Path(candidato)
             if candidato in protegidos:  # defensa extra: nunca dentro de proyectos
                 errores.append({"ruta": candidato,
-                                "error": "Dentro de un proyecto: protegido."})
+                                "error": "Inside a project: protected."})
                 continue
             try:
                 if not _sigue_igual(ruta, grupo):
                     errores.append({
                         "ruta": str(ruta),
-                        "error": "Cambió desde el análisis: omitido.",
+                        "error": "Changed since the scan: skipped.",
                     })
                     continue
                 if os.path.samefile(ruta, conservar):
@@ -868,11 +868,60 @@ def _registrar_si_hay(tipo, carpeta, movimientos, errores):
     except OSError as exc:
         errores.append({
             "ruta": str(ruta_historial()),
-            "error": f"No se pudo guardar el historial ({exc}); esta "
-                     "sesión no se podrá deshacer automáticamente.",
+            "error": f"Could not save the history ({exc}); this "
+                     "session cannot be undone automatically.",
         })
         return None
     return sesion
+
+
+def _ruta_segura_para_deshacer(sesion: dict, mov: dict):
+    """Valida un movimiento del historial antes de revertirlo (ROADMAP #24).
+
+    historial.json lo puede editar cualquier proceso con permisos del
+    usuario, así que Deshacer no confía en sus rutas. Devuelve None si el
+    movimiento es seguro, o el motivo por el que se rechaza:
+    - la carpeta de la sesión debe seguir siendo válida para ArkivX
+      (no sistema, no carpeta personal, no raíz de disco);
+    - el origen (adonde vuelve el archivo) debe estar dentro de esa carpeta;
+    - el archivo a mover debe estar dentro de esa carpeta (organizar) o
+      dentro de una cuarentena de ArkivX (duplicados), y no ser un enlace.
+    """
+    carpeta = sesion.get("carpeta")
+    if not carpeta:
+        return "the session does not record its folder"
+    try:
+        base = _validar_carpeta(carpeta)
+    except ValueError as exc:
+        return f"invalid session folder ({exc})"
+    base_norm = _normalizar(base)
+
+    origen = Path(mov.get("origen", ""))
+    if not origen.is_absolute():
+        return "original path is not absolute"
+    if not _dentro_de(_normalizar(origen), base_norm):
+        return "original path is outside the session folder"
+    padre = origen.parent
+    while not padre.exists() and padre != padre.parent:
+        padre = padre.parent
+    if not _dentro_de(_normalizar(_resolver(padre)), base_norm):
+        return "original path points outside the folder (link or junction)"
+
+    actual = Path(mov.get("destino") or "")
+    if not actual.is_absolute():
+        return "current path is not absolute"
+    if sesion.get("tipo") == "duplicados":
+        permitidas = [carpeta_datos() / "cuarentena",
+                      Path(base.anchor) / ".arkivx-cuarentena"]
+    else:
+        permitidas = [base]
+    actual_norm = _normalizar(actual)
+    if not any(_dentro_de(actual_norm, _normalizar(_resolver(b)))
+               for b in permitidas):
+        return "the file is not in the session folder or in ArkivX quarantine"
+    if _es_enlace(actual):
+        return "the file is a link or junction"
+    return None
 
 
 def deshacer() -> dict:
@@ -893,7 +942,7 @@ def deshacer() -> dict:
     pendientes = [s for s in historial["sesiones"] if not s.get("deshecha")]
     if not pendientes:
         return {"ok": False, "completa": True,
-                "mensaje": "No hay sesiones por deshacer.",
+                "mensaje": "There are no sessions to undo.",
                 "revertidos": [], "errores": [], "notas": []}
     sesion = pendientes[-1]
 
@@ -901,19 +950,24 @@ def deshacer() -> dict:
     errores = []
     notas = []
     for mov in reversed(sesion.get("movimientos", [])):
-        if mov.get("revertido") or mov.get("perdido"):
+        if mov.get("revertido") or mov.get("perdido") or mov.get("rechazado"):
             continue
         origen = Path(mov["origen"])
         if not mov.get("restaurable", True) or mov.get("destino") is None:
             notas.append(
-                f"No restaurable automáticamente (está en la Papelera): {origen}"
+                f"Cannot be restored automatically (it is in the Recycle Bin): {origen}"
             )
+            continue
+        motivo = _ruta_segura_para_deshacer(sesion, mov)
+        if motivo:
+            mov["rechazado"] = motivo
+            notas.append(f"Skipped for safety ({motivo}): {origen}")
             continue
         actual = Path(mov["destino"])
         if not actual.exists():
             mov["perdido"] = True
             notas.append(
-                f"Ya no está donde lo dejó ArkivX (¿movido o borrado?): {actual}"
+                f"No longer where ArkivX left it (moved or deleted?): {actual}"
             )
             continue
         try:

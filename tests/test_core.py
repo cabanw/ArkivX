@@ -176,12 +176,12 @@ class TestOrganizar(BaseTemporal):
         self.assertEqual(nombres, ["foto.jpg"])
 
     def test_archivo_con_nombre_de_categoria(self):
-        self.escribir("Documentos", b"soy un archivo")
+        self.escribir("Documents", b"soy un archivo")
         self.escribir("a.pdf", b"pdf")
         plan = core.plan_organizar(self.trabajo)
         self.assertNotIn("a.pdf",
                          [Path(m["origen"]).name for m in plan["movimientos"]])
-        self.assertTrue(any("Documentos" in e["error"]
+        self.assertTrue(any("Documents" in e["error"]
                             for e in plan["errores"]))
 
     def test_aplicar_y_deshacer(self):
@@ -191,7 +191,7 @@ class TestOrganizar(BaseTemporal):
         self.assertFalse(origen.exists())
         core.deshacer()
         self.assertTrue(origen.exists())
-        self.assertFalse((self.trabajo / "Imágenes").exists())
+        self.assertFalse((self.trabajo / "Images").exists())
 
     def test_deshacer_parcial_se_puede_reintentar(self):
         a = self.escribir("a.jpg", b"a")
@@ -341,7 +341,7 @@ class TestDiscoExterno(BaseTemporal):
         self.escribir("WindowsImageBackup/PC/disco.vhdx", b"VHDX")
         res = core.escanear(self.trabajo)
         self.assertEqual(res["total_archivos"], 1)
-        self.assertEqual(res["por_categoria"]["Discos virtuales"]["archivos"], 1)
+        self.assertEqual(res["por_categoria"]["Disk Images"]["archivos"], 1)
 
     def test_catalogo_lightroom_protegido(self):
         for v in ("v1", "v2"):
@@ -356,8 +356,8 @@ class TestDiscoExterno(BaseTemporal):
 
     def test_raw_de_camara_son_imagenes(self):
         for ext in (".NEF", ".cr2", ".arw", ".dng"):
-            self.assertEqual(core.categoria_de(Path("foto" + ext)), "Imágenes")
-        self.assertEqual(core.categoria_de(Path("x.vhdx")), "Discos virtuales")
+            self.assertEqual(core.categoria_de(Path("foto" + ext)), "Images")
+        self.assertEqual(core.categoria_de(Path("x.vhdx")), "Disk Images")
 
 
 class TestCli(unittest.TestCase):
